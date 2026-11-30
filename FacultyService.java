@@ -54,6 +54,10 @@ public class FacultyService implements ManagementOperations<Faculty> {
         return facultyDao.findById(facultyId == null ? null : facultyId.trim());
     }
 
+    public Faculty findFacultyByEmail(String email) {
+        return facultyDao.findByEmail(email);
+    }
+
     public boolean updateFaculty(String currentId, Faculty updatedFaculty) {
         if (updatedFaculty == null) {
             throw new IllegalArgumentException("Updated faculty details are required.");

@@ -48,3 +48,26 @@ PREPARE smart_campus_username_index_stmt
     FROM @smart_campus_username_index_sql;
 EXECUTE smart_campus_username_index_stmt;
 DEALLOCATE PREPARE smart_campus_username_index_stmt;
+
+SET @smart_campus_student_section_column_exists = (
+    SELECT COUNT(*)
+    FROM information_schema.columns
+    WHERE table_schema = DATABASE()
+      AND table_name = 'students'
+      AND column_name = 'section'
+);
+SET @smart_campus_student_section_column_sql = IF(
+    @smart_campus_student_section_column_exists = 0
+    AND EXISTS (
+        SELECT 1
+        FROM information_schema.tables
+        WHERE table_schema = DATABASE()
+          AND table_name = 'students'
+    ),
+    'ALTER TABLE students ADD COLUMN section VARCHAR(10) NULL AFTER department',
+    'SELECT 1'
+);
+PREPARE smart_campus_student_section_column_stmt
+    FROM @smart_campus_student_section_column_sql;
+EXECUTE smart_campus_student_section_column_stmt;
+DEALLOCATE PREPARE smart_campus_student_section_column_stmt;

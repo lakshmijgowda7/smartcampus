@@ -54,6 +54,10 @@ public class StudentService implements ManagementOperations<Student> {
         return studentDao.findById(studentId == null ? null : studentId.trim());
     }
 
+    public Student findStudentByEmail(String email) {
+        return studentDao.findByEmail(email);
+    }
+
     public boolean updateStudent(String currentId, Student updatedStudent) {
         if (updatedStudent == null) {
             throw new IllegalArgumentException("Updated student details are required.");

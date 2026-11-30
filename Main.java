@@ -16,8 +16,7 @@ public class Main {
     private static final CourseService courseService = new CourseService();
     private static final ResourceService resourceService = new ResourceService();
     private static final CampusActivityService campusActivityService = new CampusActivityService();
-    private static final ResourceBookingService resourceBookingService =
-            new ResourceBookingService(resourceService);
+    private static ResourceBookingService resourceBookingService;
 
     public static void main(String[] args) {
         try {
@@ -27,6 +26,7 @@ public class Main {
             System.err.println("Cannot start Smart Campus: " + exception.getMessage());
             return;
         }
+        resourceBookingService = new ResourceBookingService(resourceService);
 
         Console console = System.console();
         Scanner scanner = new Scanner(System.in);
@@ -41,27 +41,22 @@ public class Main {
                 return;
             }
 
-            displayLoginMenu(setupAvailable);
-            int maximumChoice = setupAvailable ? 3 : 2;
+            displayLoginMenu();
             int choice = (console != null)
-                    ? readConsoleMenuChoice(console, 1, maximumChoice)
-                    : readMenuChoice(scanner, 1, maximumChoice);
+                    ? readConsoleMenuChoice(console, 1, 4)
+                    : readMenuChoice(scanner, 1, 4);
 
             switch (choice) {
                 case 1:
-                    AuthenticatedUser authenticatedUser = loginUser(console, scanner);
-                    if (authenticatedUser != null) {
-                        redirectToRoleDashboard(scanner, authenticatedUser);
-                    }
+                    runRoleMenu(console, scanner, UserRole.STUDENT);
                     break;
                 case 2:
-                    if (setupAvailable) {
-                        createFirstAdministrator(console, scanner);
-                    } else {
-                        running = false;
-                    }
+                    runRoleMenu(console, scanner, UserRole.FACULTY);
                     break;
                 case 3:
+                    runAdministratorLoginMenu(console, scanner, setupAvailable);
+                    break;
+                case 4:
                     running = false;
                     break;
                 default:
@@ -71,16 +66,167 @@ public class Main {
         System.out.println("Exiting Smart Campus Management System. Goodbye!");
     }
 
-    private static void displayLoginMenu(boolean setupAvailable) {
+    private static void displayLoginMenu() {
         System.out.println("=== SMART CAMPUS MANAGEMENT SYSTEM ===");
-        System.out.println("1. Login");
-        if (setupAvailable) {
-            System.out.println("2. Create First Administrator");
-            System.out.println("3. Exit");
-        } else {
-            System.out.println("2. Exit");
-        }
+        System.out.println("1. Student");
+        System.out.println("2. Faculty");
+        System.out.println("3. Administrator");
+        System.out.println("4. Exit");
         System.out.print("Enter your choice: ");
+    }
+
+    private static void runRoleMenu(
+            Console console, Scanner scanner, UserRole role) {
+        boolean running = true;
+        while (running) {
+            System.out.println();
+            System.out.println(role == UserRole.STUDENT
+                    ? "=== STUDENT ==="
+                    : "=== FACULTY ===");
+            System.out.println("1. Login");
+            System.out.println("2. Register");
+            System.out.println("3. Back");
+            System.out.print("Enter your choice: ");
+
+            int choice = console != null
+                    ? readConsoleMenuChoice(console, 1, 3)
+                    : readMenuChoice(scanner, 1, 3);
+
+            switch (choice) {
+                case 1:
+                    AuthenticatedUser user = loginByRole(console, scanner, role);
+                    if (user != null) {
+                        redirectToRoleDashboard(scanner, user);
+                    }
+                    break;
+                case 2:
+                    registerRoleUser(console, scanner, role);
+                    break;
+                case 3:
+                    running = false;
+                    break;
+                default:
+                    System.out.println("Invalid choice.");
+            }
+        }
+    }
+
+    private static void runAdministratorLoginMenu(
+            Console console, Scanner scanner, boolean setupAvailable) {
+        boolean running = true;
+        while (running) {
+            System.out.println();
+            System.out.println("=== ADMINISTRATOR ===");
+            System.out.println("1. Login");
+            if (setupAvailable) {
+                System.out.println("2. Create First Administrator");
+                System.out.println("3. Back");
+            } else {
+                System.out.println("2. Back");
+            }
+            System.out.print("Enter your choice: ");
+
+            int choice = console != null
+                    ? readConsoleMenuChoice(console, 1, setupAvailable ? 3 : 2)
+                    : readMenuChoice(scanner, 1, setupAvailable ? 3 : 2);
+
+            if (choice == 1) {
+                AuthenticatedUser administrator = administratorLogin(console, scanner);
+                if (administrator != null) {
+                    runAdministratorDashboard(scanner, administrator);
+                }
+            } else if (setupAvailable && choice == 2) {
+                createFirstAdministrator(console, scanner);
+            } else {
+                running = false;
+            }
+        }
+    }
+
+    private static AuthenticatedUser loginByRole(
+            Console console, Scanner scanner, UserRole role) {
+        String email = readPromptedText(console, scanner, "Email: ");
+        char[] password = readPassword(console, scanner, "Password: ");
+        if (password == null) {
+            System.out.println("Login cancelled.");
+            return null;
+        }
+
+        try {
+            AuthenticatedUser user =
+                    databaseAuthService.loginByRole(email, password, role);
+            if (user == null) {
+                System.out.println("Login failed. Check the email, password, and "
+                        + role.name().toLowerCase() + " role.");
+                return null;
+            }
+            System.out.println("Welcome, " + user.getUsername() + "!");
+            return user;
+        } catch (DatabaseException exception) {
+            System.out.println("Login failed: " + exception.getMessage());
+            return null;
+        } finally {
+            Arrays.fill(password, '\0');
+        }
+    }
+
+    private static void registerRoleUser(
+            Console console, Scanner scanner, UserRole role) {
+        try {
+            if (role == UserRole.STUDENT) {
+                String usn = readRequiredText(scanner, "Student USN: ");
+                String name = readRequiredText(scanner, "Student Name: ");
+                String email = readRequiredText(scanner, "Student Email: ");
+                String department = readRequiredText(scanner, "Department/Branch: ");
+                String section = readSection(scanner);
+                int semester = readSemester(scanner);
+                char[] password = readPassword(console, scanner,
+                        "Create password (at least 12 characters): ");
+                if (password == null) {
+                    return;
+                }
+                char[] confirmation = readPassword(console, scanner, "Confirm password: ");
+                try {
+                    if (!Arrays.equals(password, confirmation)) {
+                        System.out.println("Registration failed: passwords do not match.");
+                        return;
+                    }
+                    if (databaseAuthService.registerStudent(
+                            usn, name, email, department, section, semester, password)) {
+                        System.out.println("Student registered successfully. You can now log in.");
+                    }
+                } finally {
+                    Arrays.fill(password, '\0');
+                    Arrays.fill(confirmation == null ? new char[0] : confirmation, '\0');
+                }
+            } else {
+                String employeeId = readRequiredText(scanner, "Faculty Employee ID: ");
+                String name = readRequiredText(scanner, "Faculty Name: ");
+                String email = readRequiredText(scanner, "Faculty Email: ");
+                String department = readRequiredText(scanner, "Department: ");
+                char[] password = readPassword(console, scanner,
+                        "Create password (at least 12 characters): ");
+                if (password == null) {
+                    return;
+                }
+                char[] confirmation = readPassword(console, scanner, "Confirm password: ");
+                try {
+                    if (!Arrays.equals(password, confirmation)) {
+                        System.out.println("Registration failed: passwords do not match.");
+                        return;
+                    }
+                    if (databaseAuthService.registerFaculty(
+                            employeeId, name, email, department, password)) {
+                        System.out.println("Faculty registered successfully. You can now log in.");
+                    }
+                } finally {
+                    Arrays.fill(password, '\0');
+                    Arrays.fill(confirmation == null ? new char[0] : confirmation, '\0');
+                }
+            }
+        } catch (IllegalArgumentException | DatabaseException exception) {
+            System.out.println("Registration failed: " + exception.getMessage());
+        }
     }
 
     private static AuthenticatedUser loginUser(Console console, Scanner scanner) {
@@ -201,29 +347,33 @@ public class Main {
             System.out.println();
             System.out.println("=== FACULTY DASHBOARD ===");
             System.out.println("Welcome, " + faculty.getUsername() + "!");
-            System.out.println("1. View Available Resources");
-            System.out.println("2. Book Resource");
-            System.out.println("3. View My Bookings");
-            System.out.println("4. Logout");
+            System.out.println("1. View My Profile");
+            System.out.println("2. View Available Resources");
+            System.out.println("3. Book Resource");
+            System.out.println("4. View My Bookings");
+            System.out.println("5. Logout");
             System.out.print("Enter your choice: ");
 
-            int choice = readMenuChoice(scanner, 1, 4);
+            int choice = readMenuChoice(scanner, 1, 5);
             switch (choice) {
                 case 1:
-                    resourceService.viewAvailableResources();
+                    viewFacultyProfile(faculty);
                     break;
                 case 2:
-                    bookResourceAsUser(scanner, faculty, UserRole.FACULTY);
+                    resourceService.viewAvailableResources();
                     break;
                 case 3:
-                    resourceBookingService.viewBookingsForUser(faculty.getId(), UserRole.FACULTY);
+                    bookResourceAsUser(scanner, faculty, UserRole.FACULTY);
                     break;
                 case 4:
+                    resourceBookingService.viewBookingsForUser(faculty.getId(), UserRole.FACULTY);
+                    break;
+                case 5:
                     running = false;
                     System.out.println("Logged out successfully.");
                     break;
                 default:
-                    System.out.println("Invalid choice. Please enter a number from 1 to 4.");
+                    System.out.println("Invalid choice. Please enter a number from 1 to 5.");
             }
         }
     }
@@ -234,29 +384,33 @@ public class Main {
             System.out.println();
             System.out.println("=== STUDENT DASHBOARD ===");
             System.out.println("Welcome, " + student.getUsername() + "!");
-            System.out.println("1. View Available Resources");
-            System.out.println("2. Book Resource");
-            System.out.println("3. View My Bookings");
-            System.out.println("4. Logout");
+            System.out.println("1. View My Profile");
+            System.out.println("2. View Available Resources");
+            System.out.println("3. Book Resource");
+            System.out.println("4. View My Bookings");
+            System.out.println("5. Logout");
             System.out.print("Enter your choice: ");
 
-            int choice = readMenuChoice(scanner, 1, 4);
+            int choice = readMenuChoice(scanner, 1, 5);
             switch (choice) {
                 case 1:
-                    resourceService.viewAvailableResources();
+                    viewStudentProfile(student);
                     break;
                 case 2:
-                    bookResourceAsUser(scanner, student, UserRole.STUDENT);
+                    resourceService.viewAvailableResources();
                     break;
                 case 3:
-                    resourceBookingService.viewBookingsForUser(student.getId(), UserRole.STUDENT);
+                    bookResourceAsUser(scanner, student, UserRole.STUDENT);
                     break;
                 case 4:
+                    resourceBookingService.viewBookingsForUser(student.getId(), UserRole.STUDENT);
+                    break;
+                case 5:
                     running = false;
                     System.out.println("Logged out successfully.");
                     break;
                 default:
-                    System.out.println("Invalid choice. Please enter a number from 1 to 4.");
+                    System.out.println("Invalid choice. Please enter a number from 1 to 5.");
             }
         }
     }
@@ -268,6 +422,34 @@ public class Main {
         resourceBookingService.setCurrentUserRole(role);
         resourceBookingService.setCurrentUserId(user.getId());
         resourceBookingService.bookResource(resourceId, startTime, endTime, role, user.getId());
+    }
+
+    private static void viewStudentProfile(AuthenticatedUser student) {
+        try {
+            Student profile = studentService.findStudentByEmail(student.getEmail());
+            if (profile == null) {
+                System.out.println("No student profile is linked to this account.");
+            } else {
+                System.out.println("=== MY STUDENT PROFILE ===");
+                profile.displayDetails();
+            }
+        } catch (DatabaseException exception) {
+            System.out.println("Could not load profile: " + exception.getMessage());
+        }
+    }
+
+    private static void viewFacultyProfile(AuthenticatedUser faculty) {
+        try {
+            Faculty profile = facultyService.findFacultyByEmail(faculty.getEmail());
+            if (profile == null) {
+                System.out.println("No faculty profile is linked to this account.");
+            } else {
+                System.out.println("=== MY FACULTY PROFILE ===");
+                profile.displayDetails();
+            }
+        } catch (DatabaseException exception) {
+            System.out.println("Could not load profile: " + exception.getMessage());
+        }
     }
 
     private static void runAdministratorDashboard(

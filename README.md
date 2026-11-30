@@ -24,6 +24,12 @@ A Java console application for managing students, faculty, courses, resources, a
 
 ## Setup and run
 
+The terminal entry point now displays four top-level choices: **Student,
+Faculty, Administrator, and Exit**. Student and faculty users can register
+and log in from their role menus. Each role receives only its own profile and
+resource/booking features. Administrator login has access to all existing
+management and booking approval features.
+
 1. If needed, create the database and basic tables by executing `database-schema.sql`.
 2. Apply the additive authentication migration to the existing database:
 
@@ -47,7 +53,7 @@ A Java console application for managing students, faculty, courses, resources, a
    java -cp ".;C:\path\to\mysql-connector-j.jar;C:\path\to\jbcrypt-0.4.jar" Main
    ```
 
-On first run, choose **Create First Administrator** and enter a username, Gmail address, and password of at least 12 characters. Password input is hidden. After setup, use **Administrator Login** to open the dashboard. Only accounts whose database role is `ADMIN` or `ADMINISTRATOR` can open it. `ResourceService` delegates to this same application entry point.
+On first run, choose **Administrator**, then **Create First Administrator**, and enter a username, Gmail address, and password of at least 12 characters. Password input is hidden. After setup, use **Administrator Login** to open the dashboard. Only accounts whose database role is `ADMIN` or `ADMINISTRATOR` can open it. `ResourceService` delegates to this same application entry point.
 
 Run the included tests after compiling with:
 

@@ -3,6 +3,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
@@ -74,7 +75,7 @@ public final class DatabaseAuthService {
     }
 
     public AuthenticatedUser login(String email, char[] password) {
-        if (email == null || !isValidGmailAddress(email)
+        if (email == null || !isValidEmailAddress(email)
                 || password == null || password.length == 0
                 || passwordByteLength(password) > MAX_BCRYPT_PASSWORD_BYTES) {
             return null;
@@ -123,6 +124,126 @@ public final class DatabaseAuthService {
             }
         } catch (SQLException exception) {
             throw new DatabaseException("Login failed because of a database error.", exception);
+        }
+    }
+
+    public AuthenticatedUser loginByRole(
+            String email, char[] password, UserRole expectedRole) {
+        if (expectedRole == null
+                || expectedRole == UserRole.ADMINISTRATOR) {
+            return null;
+        }
+
+        AuthenticatedUser user = login(email, password);
+        if (user == null || user.getRole() != expectedRole) {
+            return null;
+        }
+        return user;
+    }
+
+    public boolean registerStudent(
+            String usn,
+            String name,
+            String email,
+            String department,
+            String section,
+            int semester,
+            char[] password) {
+        validateRoleRegistration(usn, name, email, password);
+        if (semester < 1) {
+            throw new IllegalArgumentException("Semester must be a positive number.");
+        }
+        if (section != null && !section.matches("(?i)A|B|C")) {
+            throw new IllegalArgumentException("Section must be A, B, or C.");
+        }
+
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                long userId = insertUser(
+                        connection, usn.trim(), email.trim(), password, "STUDENT");
+                boolean hasSection = tableHasColumn(
+                        connection, "students", "section");
+                String insertStudent = hasSection
+                        ? "INSERT INTO students "
+                                + "(user_id, usn, full_name, email, department, section, semester) "
+                                + "VALUES (?, ?, ?, ?, ?, ?, ?)"
+                        : "INSERT INTO students "
+                                + "(user_id, usn, full_name, email, department, semester) "
+                                + "VALUES (?, ?, ?, ?, ?, ?)";
+                try (PreparedStatement statement =
+                             connection.prepareStatement(insertStudent)) {
+                    statement.setLong(1, userId);
+                    statement.setString(2, usn.trim());
+                    statement.setString(3, name.trim());
+                    statement.setString(4, email.trim().toLowerCase(Locale.ROOT));
+                    statement.setString(5, department.trim());
+                    if (hasSection) {
+                        statement.setString(6,
+                                section == null ? null : section.toUpperCase(Locale.ROOT));
+                        statement.setInt(7, semester);
+                    } else {
+                        statement.setInt(6, semester);
+                    }
+                    statement.executeUpdate();
+                }
+                connection.commit();
+                return true;
+            } catch (SQLException | RuntimeException exception) {
+                connection.rollback();
+                throw exception;
+            } finally {
+                connection.setAutoCommit(true);
+            }
+        } catch (SQLException exception) {
+            if (exception.getErrorCode() == 1062) {
+                throw new DatabaseException(
+                        "That student USN or email is already registered.", exception);
+            }
+            throw new DatabaseException("Could not register the student.", exception);
+        }
+    }
+
+    public boolean registerFaculty(
+            String employeeId,
+            String name,
+            String email,
+            String department,
+            char[] password) {
+        validateRoleRegistration(employeeId, name, email, password);
+
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                long userId = insertUser(
+                        connection, employeeId.trim(), email.trim(), password, "FACULTY");
+                String insertFaculty =
+                        "INSERT INTO faculty "
+                                + "(user_id, employee_id, full_name, email, department, designation) "
+                                + "VALUES (?, ?, ?, ?, ?, 'Faculty')";
+                try (PreparedStatement statement =
+                             connection.prepareStatement(insertFaculty)) {
+                    statement.setLong(1, userId);
+                    statement.setString(2, employeeId.trim());
+                    statement.setString(3, name.trim());
+                    statement.setString(4, email.trim().toLowerCase(Locale.ROOT));
+                    statement.setString(5, department.trim());
+                    statement.executeUpdate();
+                }
+                connection.commit();
+                return true;
+            } catch (SQLException | RuntimeException exception) {
+                connection.rollback();
+                throw exception;
+            } finally {
+                connection.setAutoCommit(true);
+            }
+        } catch (SQLException exception) {
+            if (exception.getErrorCode() == 1062) {
+                throw new DatabaseException(
+                        "That faculty employee ID or email is already registered.", exception);
+            }
+            throw new DatabaseException("Could not register the faculty member.", exception);
         }
     }
 
@@ -212,6 +333,18 @@ public final class DatabaseAuthService {
                 && GMAIL_PATTERN.matcher(normalized).matches();
     }
 
+    public static boolean isValidEmailAddress(String emailAddress) {
+        if (emailAddress == null) {
+            return false;
+        }
+        String normalized = emailAddress.trim();
+        return normalized.length() <= 254
+                && normalized.matches(
+                        "^[A-Za-z0-9](?:[A-Za-z0-9._%+-]*[A-Za-z0-9])?"
+                                + "@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?"
+                                + "\\.[A-Za-z]{2,}$");
+    }
+
     public static boolean isAdministratorRole(String role) {
         if (role == null) {
             return false;
@@ -238,6 +371,62 @@ public final class DatabaseAuthService {
 
     static String hashPassword(char[] password) {
         return BCrypt.hashpw(new String(password), BCrypt.gensalt(BCRYPT_COST));
+    }
+
+    private long insertUser(
+            Connection connection,
+            String username,
+            String email,
+            char[] password,
+            String role) throws SQLException {
+        String sql = "INSERT INTO users "
+                + "(username, email, password_hash, role, enabled) "
+                + "VALUES (?, ?, ?, ?, TRUE)";
+        try (PreparedStatement statement =
+                     connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+            statement.setString(1, username);
+            statement.setString(2, email.toLowerCase(Locale.ROOT));
+            statement.setString(3, hashPassword(password));
+            statement.setString(4, role);
+            statement.executeUpdate();
+
+            try (ResultSet keys = statement.getGeneratedKeys()) {
+                if (keys.next()) {
+                    return keys.getLong(1);
+                }
+            }
+        }
+        throw new SQLException("The registered account did not receive a database ID.");
+    }
+
+    private void validateRoleRegistration(
+            String identifier,
+            String name,
+            String email,
+            char[] password) {
+        if (identifier == null || identifier.trim().isEmpty()) {
+            throw new IllegalArgumentException("The role identifier cannot be empty.");
+        }
+        if (name == null || name.trim().isEmpty()) {
+            throw new IllegalArgumentException("Name cannot be empty.");
+        }
+        if (!isValidEmailAddress(email)) {
+            throw new IllegalArgumentException("Enter a valid email address.");
+        }
+        if (password == null || password.length < 12
+                || passwordByteLength(password) > MAX_BCRYPT_PASSWORD_BYTES) {
+            throw new IllegalArgumentException(
+                    "Password must be at least 12 characters and no more than 72 UTF-8 bytes.");
+        }
+    }
+
+    private boolean tableHasColumn(
+            Connection connection, String tableName, String columnName)
+            throws SQLException {
+        try (ResultSet columns = connection.getMetaData()
+                .getColumns(connection.getCatalog(), null, tableName, columnName)) {
+            return columns.next();
+        }
     }
 
     private static String extractLocalPart(String emailAddress) {
