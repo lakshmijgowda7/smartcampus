@@ -65,6 +65,13 @@ public class StudentService implements ManagementOperations<Student> {
         return studentDao.update(currentId, updatedStudent);
     }
 
+    public boolean updateStudentProfile(String email, Student updatedStudent) {
+        if (email == null || email.trim().isEmpty() || updatedStudent == null) {
+            throw new IllegalArgumentException("A student email and updated profile are required.");
+        }
+        return studentDao.updateProfileByEmail(email, updatedStudent);
+    }
+
     public boolean deleteStudent(String studentId) {
         return studentDao.delete(studentId);
     }

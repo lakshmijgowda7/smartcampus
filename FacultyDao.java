@@ -91,6 +91,22 @@ public class FacultyDao {
         }
     }
 
+    public boolean updateProfileByEmail(String email, Faculty faculty) {
+        String sql = "UPDATE faculty SET full_name = ?, department = ?, phone = ? "
+                + "WHERE LOWER(email) = LOWER(?)";
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, faculty.getFacultyName());
+            statement.setString(2, faculty.getDepartment());
+            statement.setString(3, faculty.getPhoneNumber());
+            statement.setString(4, email.trim());
+            return statement.executeUpdate() > 0;
+        } catch (SQLException exception) {
+            throw DatabaseException.forOperation(
+                    "updating the faculty profile", exception);
+        }
+    }
+
     public boolean delete(String facultyId) {
         String sql = "DELETE FROM faculty WHERE employee_id = ?";
         try (Connection connection = DatabaseConnection.getConnection();

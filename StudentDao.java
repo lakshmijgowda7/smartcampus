@@ -117,6 +117,33 @@ public class StudentDao {
         }
     }
 
+    public boolean updateProfileByEmail(String email, Student student) {
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            boolean hasSection = tableHasColumn(connection, "students", "section");
+            String sql = hasSection
+                    ? "UPDATE students SET full_name = ?, department = ?, section = ?, "
+                            + "semester = ? WHERE LOWER(email) = LOWER(?)"
+                    : "UPDATE students SET full_name = ?, department = ?, semester = ? "
+                            + "WHERE LOWER(email) = LOWER(?)";
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                statement.setString(1, student.getStudentName());
+                statement.setString(2, student.getBranch());
+                if (hasSection) {
+                    statement.setString(3, student.getSection());
+                    statement.setInt(4, student.getSemester());
+                    statement.setString(5, email.trim());
+                } else {
+                    statement.setInt(3, student.getSemester());
+                    statement.setString(4, email.trim());
+                }
+                return statement.executeUpdate() > 0;
+            }
+        } catch (SQLException exception) {
+            throw DatabaseException.forOperation(
+                    "updating the student profile", exception);
+        }
+    }
+
     public boolean delete(String studentId) {
         String sql = "DELETE FROM students WHERE usn = ?";
         try (Connection connection = DatabaseConnection.getConnection();

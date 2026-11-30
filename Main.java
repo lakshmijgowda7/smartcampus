@@ -349,32 +349,44 @@ public class Main {
             System.out.println("=== FACULTY DASHBOARD ===");
             System.out.println("Welcome, " + faculty.getUsername() + "!");
             System.out.println("1. View My Profile");
-            System.out.println("2. View Available Resources");
-            System.out.println("3. Book Resource");
-            System.out.println("4. View My Bookings");
-            System.out.println("5. Logout");
+            System.out.println("2. Update My Profile");
+            System.out.println("3. View My Courses");
+            System.out.println("4. View Campus Activities");
+            System.out.println("5. View Available Resources");
+            System.out.println("6. Book Resource");
+            System.out.println("7. View My Bookings");
+            System.out.println("8. Logout");
             System.out.print("Enter your choice: ");
 
-            int choice = readMenuChoice(scanner, 1, 5);
+            int choice = readMenuChoice(scanner, 1, 8);
             switch (choice) {
                 case 1:
                     viewFacultyProfile(faculty);
                     break;
                 case 2:
-                    resourceService.viewAvailableResources();
+                    updateFacultyProfile(scanner, faculty);
                     break;
                 case 3:
-                    bookResourceAsUser(scanner, faculty, UserRole.FACULTY);
+                    viewCoursesForFaculty(faculty);
                     break;
                 case 4:
-                    resourceBookingService.viewBookingsForUser(faculty.getId(), UserRole.FACULTY);
+                    campusActivityService.viewAllEvents();
                     break;
                 case 5:
+                    resourceService.viewAvailableResources();
+                    break;
+                case 6:
+                    bookResourceAsUser(scanner, faculty, UserRole.FACULTY);
+                    break;
+                case 7:
+                    resourceBookingService.viewBookingsForUser(faculty.getId(), UserRole.FACULTY);
+                    break;
+                case 8:
                     running = false;
                     System.out.println("Logged out successfully.");
                     break;
                 default:
-                    System.out.println("Invalid choice. Please enter a number from 1 to 5.");
+                    System.out.println("Invalid choice. Please enter a number from 1 to 8.");
             }
         }
     }
@@ -386,32 +398,52 @@ public class Main {
             System.out.println("=== STUDENT DASHBOARD ===");
             System.out.println("Welcome, " + student.getUsername() + "!");
             System.out.println("1. View My Profile");
-            System.out.println("2. View Available Resources");
-            System.out.println("3. Book Resource");
-            System.out.println("4. View My Bookings");
-            System.out.println("5. Logout");
+            System.out.println("2. Update My Profile");
+            System.out.println("3. Browse Courses");
+            System.out.println("4. Enroll in a Course");
+            System.out.println("5. View My Courses");
+            System.out.println("6. View Campus Activities");
+            System.out.println("7. View Available Resources");
+            System.out.println("8. Book Resource");
+            System.out.println("9. View My Bookings");
+            System.out.println("10. Logout");
             System.out.print("Enter your choice: ");
 
-            int choice = readMenuChoice(scanner, 1, 5);
+            int choice = readMenuChoice(scanner, 1, 10);
             switch (choice) {
                 case 1:
                     viewStudentProfile(student);
                     break;
                 case 2:
-                    resourceService.viewAvailableResources();
+                    updateStudentProfile(scanner, student);
                     break;
                 case 3:
-                    bookResourceAsUser(scanner, student, UserRole.STUDENT);
+                    viewCoursesAvailableToStudents();
                     break;
                 case 4:
-                    resourceBookingService.viewBookingsForUser(student.getId(), UserRole.STUDENT);
+                    enrollStudentInCourse(scanner, student);
                     break;
                 case 5:
+                    viewCoursesForStudent(student);
+                    break;
+                case 6:
+                    campusActivityService.viewAllEvents();
+                    break;
+                case 7:
+                    resourceService.viewAvailableResources();
+                    break;
+                case 8:
+                    bookResourceAsUser(scanner, student, UserRole.STUDENT);
+                    break;
+                case 9:
+                    resourceBookingService.viewBookingsForUser(student.getId(), UserRole.STUDENT);
+                    break;
+                case 10:
                     running = false;
                     System.out.println("Logged out successfully.");
                     break;
                 default:
-                    System.out.println("Invalid choice. Please enter a number from 1 to 5.");
+                    System.out.println("Invalid choice. Please enter a number from 1 to 10.");
             }
         }
     }
@@ -450,6 +482,115 @@ public class Main {
             }
         } catch (DatabaseException exception) {
             System.out.println("Could not load profile: " + exception.getMessage());
+        }
+    }
+
+    private static void updateStudentProfile(
+            Scanner scanner, AuthenticatedUser authenticatedStudent) {
+        try {
+            Student profile = studentService.findStudentByEmail(authenticatedStudent.getEmail());
+            if (profile == null) {
+                System.out.println("No student profile is linked to this account.");
+                return;
+            }
+
+            System.out.println("Update your profile. USN and email cannot be changed here.");
+            profile.setStudentName(readRequiredText(scanner, "Student Name: "));
+            profile.setBranch(readRequiredText(scanner, "Department/Branch: "));
+            profile.setSection(readSection(scanner));
+            profile.setSemester(readSemester(scanner));
+            if (studentService.updateStudentProfile(authenticatedStudent.getEmail(), profile)) {
+                System.out.println("Student profile updated successfully.");
+            } else {
+                System.out.println("Student profile was not updated.");
+            }
+        } catch (IllegalArgumentException | DatabaseException exception) {
+            System.out.println("Could not update student profile: " + exception.getMessage());
+        }
+    }
+
+    private static void updateFacultyProfile(
+            Scanner scanner, AuthenticatedUser authenticatedFaculty) {
+        try {
+            Faculty profile = facultyService.findFacultyByEmail(authenticatedFaculty.getEmail());
+            if (profile == null) {
+                System.out.println("No faculty profile is linked to this account.");
+                return;
+            }
+
+            System.out.println("Update your profile. Faculty ID and email cannot be changed here.");
+            profile.setFacultyName(readRequiredText(scanner, "Faculty Name: "));
+            profile.setDepartment(readRequiredText(scanner, "Department: "));
+            profile.setPhoneNumber(readRequiredText(scanner, "Phone Number: "));
+            if (facultyService.updateFacultyProfile(authenticatedFaculty.getEmail(), profile)) {
+                System.out.println("Faculty profile updated successfully.");
+            } else {
+                System.out.println("Faculty profile was not updated.");
+            }
+        } catch (IllegalArgumentException | DatabaseException exception) {
+            System.out.println("Could not update faculty profile: " + exception.getMessage());
+        }
+    }
+
+    private static void viewCoursesAvailableToStudents() {
+        try {
+            displayRecords(
+                    courseService,
+                    "No courses are available.",
+                    "Available courses:",
+                    Course::displayDetails);
+        } catch (DatabaseException exception) {
+            System.out.println("Could not load courses: " + exception.getMessage());
+        }
+    }
+
+    private static void enrollStudentInCourse(
+            Scanner scanner, AuthenticatedUser authenticatedStudent) {
+        try {
+            Student profile = studentService.findStudentByEmail(authenticatedStudent.getEmail());
+            if (profile == null) {
+                System.out.println("No student profile is linked to this account.");
+                return;
+            }
+            String courseId = readRequiredText(scanner, "Course ID to enroll in: ");
+            courseAssignmentDao.enrollStudent(courseId, profile.getStudentId());
+            System.out.println("You are enrolled in the course.");
+        } catch (IllegalArgumentException | DatabaseException exception) {
+            System.out.println("Course enrollment failed: " + exception.getMessage());
+        }
+    }
+
+    private static void viewCoursesForStudent(AuthenticatedUser student) {
+        try {
+            List<Course> courses =
+                    courseAssignmentDao.findCoursesForStudent(student.getEmail());
+            if (courses.isEmpty()) {
+                System.out.println("You are not enrolled in any courses yet.");
+                return;
+            }
+            System.out.println("Your courses:");
+            for (Course course : courses) {
+                course.displayDetails();
+            }
+        } catch (IllegalArgumentException | DatabaseException exception) {
+            System.out.println("Could not load your courses: " + exception.getMessage());
+        }
+    }
+
+    private static void viewCoursesForFaculty(AuthenticatedUser faculty) {
+        try {
+            List<Course> courses =
+                    courseAssignmentDao.findCoursesForFaculty(faculty.getEmail());
+            if (courses.isEmpty()) {
+                System.out.println("No courses are assigned to your faculty account.");
+                return;
+            }
+            System.out.println("Your assigned courses:");
+            for (Course course : courses) {
+                course.displayDetails();
+            }
+        } catch (IllegalArgumentException | DatabaseException exception) {
+            System.out.println("Could not load your courses: " + exception.getMessage());
         }
     }
 

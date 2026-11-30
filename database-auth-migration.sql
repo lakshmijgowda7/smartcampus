@@ -85,3 +85,23 @@ CREATE TABLE IF NOT EXISTS course_student_enrollments (
     enrolled_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (course_id, student_usn)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+SET @smart_campus_legacy_faculty_courses_exists = (
+    SELECT COUNT(*)
+    FROM information_schema.tables
+    WHERE table_schema = DATABASE()
+      AND table_name = 'faculty_courses'
+);
+SET @smart_campus_legacy_faculty_assignments_sql = IF(
+    @smart_campus_legacy_faculty_courses_exists > 0,
+    'INSERT IGNORE INTO course_faculty_assignments (course_id, faculty_id) '
+        'SELECT c.course_code, f.employee_id '
+        'FROM faculty_courses fc '
+        'JOIN courses c ON c.id = fc.course_id '
+        'JOIN faculty f ON f.id = fc.faculty_id',
+    'SELECT 1'
+);
+PREPARE smart_campus_legacy_faculty_assignments_stmt
+    FROM @smart_campus_legacy_faculty_assignments_sql;
+EXECUTE smart_campus_legacy_faculty_assignments_stmt;
+DEALLOCATE PREPARE smart_campus_legacy_faculty_assignments_stmt;

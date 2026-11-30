@@ -25,11 +25,13 @@ A Java console application for managing students, faculty, courses, resources, a
 
 ## Setup and run
 
-The terminal entry point now displays four top-level choices: **Student,
-Faculty, Administrator, and Exit**. Student and faculty users can register
-and log in from their role menus. Each role receives only its own profile and
-resource/booking features. Administrator login has access to all existing
-management and booking approval features.
+The terminal entry point displays four top-level choices: **Student, Faculty,
+Administrator, and Exit**. Student and faculty users can register and log in
+from their role menus. Students can view and update their own profile, browse
+and enroll in courses, view campus activities, and use resources and bookings.
+Faculty can view and update their own profile, view assigned courses and campus
+activities, and use resources and bookings. Administrator login has access to
+all management and booking approval features.
 
 1. If needed, create the database and basic tables by executing `database-schema.sql`.
 2. Apply the additive authentication migration to the existing database:

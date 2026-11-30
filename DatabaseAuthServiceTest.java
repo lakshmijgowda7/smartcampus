@@ -11,6 +11,11 @@ public final class DatabaseAuthServiceTest {
         assertFalse(DatabaseAuthService.isValidGmailAddress("admin..name@gmail.com"));
         assertFalse(DatabaseAuthService.isValidGmailAddress(null));
 
+        assertTrue(DatabaseAuthService.isValidEmailAddress("student@campus.edu"));
+        assertTrue(DatabaseAuthService.isValidEmailAddress("faculty.name@gmail.com"));
+        assertFalse(DatabaseAuthService.isValidEmailAddress("not-an-email"));
+        assertFalse(DatabaseAuthService.isValidEmailAddress(null));
+
         assertTrue(DatabaseAuthService.isAdministratorRole("ADMIN"));
         assertTrue(DatabaseAuthService.isAdministratorRole(" administrator "));
         assertFalse(DatabaseAuthService.isAdministratorRole("FACULTY"));

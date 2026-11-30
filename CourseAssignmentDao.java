@@ -7,21 +7,21 @@ import java.util.List;
 
 public final class CourseAssignmentDao {
     public void assignFaculty(String courseId, String facultyId) {
-        requireRecord("courses", "course_id", courseId, "Course");
+        String courseKey = resolveCourseKey(courseId);
         requireRecord("faculty", "employee_id", facultyId, "Faculty member");
         insertAssignment(
                 "INSERT INTO course_faculty_assignments (course_id, faculty_id) VALUES (?, ?)",
-                courseId,
+                courseKey,
                 facultyId,
                 "assigning faculty to the course");
     }
 
     public void enrollStudent(String courseId, String studentUsn) {
-        requireRecord("courses", "course_id", courseId, "Course");
+        String courseKey = resolveCourseKey(courseId);
         requireRecord("students", "usn", studentUsn, "Student");
         insertAssignment(
                 "INSERT INTO course_student_enrollments (course_id, student_usn) VALUES (?, ?)",
-                courseId,
+                courseKey,
                 studentUsn,
                 "enrolling the student in the course");
     }
@@ -40,6 +40,14 @@ public final class CourseAssignmentDao {
                 courseId,
                 studentUsn,
                 "removing the student from the course");
+    }
+
+    public List<Course> findCoursesForStudent(String email) {
+        return findCoursesForEmail(email, false, "listing the student's courses");
+    }
+
+    public List<Course> findCoursesForFaculty(String email) {
+        return findCoursesForEmail(email, true, "listing the faculty member's courses");
     }
 
     public List<String> findAllAssignments() {
@@ -90,6 +98,29 @@ public final class CourseAssignmentDao {
         }
     }
 
+    private String resolveCourseKey(String courseIdentifier) {
+        if (courseIdentifier == null || courseIdentifier.trim().isEmpty()) {
+            throw new IllegalArgumentException("Course ID cannot be empty.");
+        }
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            String keyColumn = CourseDao.hasColumn(connection, "courses", "course_id")
+                    ? "course_id" : "course_code";
+            String sql = "SELECT " + keyColumn + " FROM courses WHERE " + keyColumn + " = ?";
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                statement.setString(1, courseIdentifier.trim());
+                try (ResultSet result = statement.executeQuery()) {
+                    if (result.next()) {
+                        return result.getString(1);
+                    }
+                }
+            }
+            throw new DatabaseException("Course was not found.");
+        } catch (SQLException exception) {
+            throw DatabaseException.forOperation(
+                    "checking the course for an assignment", exception);
+        }
+    }
+
     private void insertAssignment(
             String sql, String courseId, String personId, String operation) {
         try (Connection connection = DatabaseConnection.getConnection();
@@ -97,6 +128,48 @@ public final class CourseAssignmentDao {
             statement.setString(1, courseId.trim());
             statement.setString(2, personId.trim());
             statement.executeUpdate();
+        } catch (SQLException exception) {
+            throw DatabaseException.forOperation(operation, exception);
+        }
+    }
+
+    private List<Course> findCoursesForEmail(
+            String email, boolean faculty, String operation) {
+        if (email == null || email.trim().isEmpty()) {
+            throw new IllegalArgumentException("An account email is required.");
+        }
+        List<Course> courses = new ArrayList<>();
+        String profileTable = faculty ? "faculty" : "students";
+        String profileId = faculty ? "employee_id" : "usn";
+        String assignmentTable = faculty
+                ? "course_faculty_assignments" : "course_student_enrollments";
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            boolean modernSchema =
+                    CourseDao.hasColumn(connection, "courses", "course_id");
+            String courseKey = modernSchema ? "course_id" : "course_code";
+            String courseName = modernSchema ? "course_name" : "title";
+            String personAlias = faculty ? "a.faculty_id" : "a.student_usn";
+            String sql = "SELECT c." + courseKey + " AS course_id, c." + courseName
+                    + " AS course_name, c.course_code, c.credits, c.department "
+                    + "FROM " + assignmentTable + " a "
+                    + "JOIN courses c ON c." + courseKey + " = a.course_id "
+                    + "JOIN " + profileTable + " p ON p." + profileId
+                    + " = " + personAlias
+                    + " WHERE LOWER(p.email) = LOWER(?) ORDER BY c.course_code";
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                statement.setString(1, email.trim());
+                try (ResultSet results = statement.executeQuery()) {
+                    while (results.next()) {
+                        courses.add(new Course(
+                                results.getString("course_id"),
+                                results.getString("course_name"),
+                                results.getString("course_code"),
+                                results.getInt("credits"),
+                                results.getString("department")));
+                    }
+                }
+            }
+            return courses;
         } catch (SQLException exception) {
             throw DatabaseException.forOperation(operation, exception);
         }
