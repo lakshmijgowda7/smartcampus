@@ -14,6 +14,7 @@ public class Main {
     private static final StudentService studentService = new StudentService();
     private static final FacultyService facultyService = new FacultyService();
     private static final CourseService courseService = new CourseService();
+    private static final CourseAssignmentDao courseAssignmentDao = new CourseAssignmentDao();
     private static final ResourceService resourceService = new ResourceService();
     private static final CampusActivityService campusActivityService = new CampusActivityService();
     private static ResourceBookingService resourceBookingService;
@@ -808,7 +809,7 @@ public class Main {
 
         while (inCourseMenu) {
             displayCourseMenu();
-            int choice = readMenuChoice(scanner, 1, 6);
+            int choice = readMenuChoice(scanner, 1, 7);
 
             try {
                 switch (choice) {
@@ -828,10 +829,13 @@ public class Main {
                         deleteCourse(scanner);
                         break;
                     case 6:
+                        courseAssignmentsMenu(scanner);
+                        break;
+                    case 7:
                         inCourseMenu = false;
                         break;
                     default:
-                        System.out.println("Invalid choice. Please enter a number from 1 to 6.");
+                        System.out.println("Invalid choice. Please enter a number from 1 to 7.");
                 }
             } catch (DatabaseException exception) {
                 System.out.println("Database error: " + exception.getMessage());
@@ -848,8 +852,77 @@ public class Main {
         System.out.println("3. Search Course");
         System.out.println("4. Update Course");
         System.out.println("5. Delete Course");
-        System.out.println("6. Return to Main Menu");
+        System.out.println("6. Manage Course Assignments");
+        System.out.println("7. Return to Main Menu");
         System.out.print("Enter your choice: ");
+    }
+
+    private static void courseAssignmentsMenu(Scanner scanner) {
+        boolean running = true;
+        while (running) {
+            System.out.println("=== COURSE ASSIGNMENTS ===");
+            System.out.println("1. Assign Faculty to Course");
+            System.out.println("2. Enroll Student in Course");
+            System.out.println("3. Remove Faculty from Course");
+            System.out.println("4. Remove Student from Course");
+            System.out.println("5. View All Course Assignments");
+            System.out.println("6. Return to Course Management");
+            System.out.print("Enter your choice: ");
+
+            int choice = readMenuChoice(scanner, 1, 6);
+            try {
+                switch (choice) {
+                    case 1:
+                        courseAssignmentDao.assignFaculty(
+                                readRequiredText(scanner, "Course ID: "),
+                                readRequiredText(scanner, "Faculty ID: "));
+                        System.out.println("Faculty assigned to course successfully.");
+                        break;
+                    case 2:
+                        courseAssignmentDao.enrollStudent(
+                                readRequiredText(scanner, "Course ID: "),
+                                readRequiredText(scanner, "Student USN: "));
+                        System.out.println("Student enrolled in course successfully.");
+                        break;
+                    case 3:
+                        if (courseAssignmentDao.removeFaculty(
+                                readRequiredText(scanner, "Course ID: "),
+                                readRequiredText(scanner, "Faculty ID: "))) {
+                            System.out.println("Faculty removed from course.");
+                        } else {
+                            System.out.println("Course faculty assignment not found.");
+                        }
+                        break;
+                    case 4:
+                        if (courseAssignmentDao.removeStudent(
+                                readRequiredText(scanner, "Course ID: "),
+                                readRequiredText(scanner, "Student USN: "))) {
+                            System.out.println("Student removed from course.");
+                        } else {
+                            System.out.println("Course enrollment not found.");
+                        }
+                        break;
+                    case 5:
+                        List<String> assignments =
+                                courseAssignmentDao.findAllAssignments();
+                        if (assignments.isEmpty()) {
+                            System.out.println("No course assignments found.");
+                        } else {
+                            for (String assignment : assignments) {
+                                System.out.println(assignment);
+                            }
+                        }
+                        break;
+                    case 6:
+                        running = false;
+                        break;
+                    default:
+                        System.out.println("Invalid choice.");
+                }
+            } catch (IllegalArgumentException | DatabaseException exception) {
+                System.out.println("Course assignment error: " + exception.getMessage());
+            }
+        }
     }
 
     private static void addCourse(Scanner scanner) {

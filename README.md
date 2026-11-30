@@ -14,6 +14,7 @@ A Java console application for managing students, faculty, courses, resources, a
 - `FileManager.java` provides CSV file utilities. The student/faculty/course application uses MySQL; the CSV files in `data/` are retained as project data/templates.
 - `Main.java` is the console entry point. The administrator dashboard gates the existing student, faculty, course, resource, activity, and booking menus.
 - `ResourceService`, `CampusActivityService`, and `ResourceBookingService` provide resource, activity, and booking operations.
+- Course Management includes assigning faculty to courses, enrolling students, listing assignments, and removing assignments. Apply `database-auth-migration.sql` to add the assignment tables to an existing database.
 - The `*Test.java` files are executable test programs for the resource, booking, authentication, and activity modules.
 
 ## Requirements

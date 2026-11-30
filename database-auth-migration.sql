@@ -71,3 +71,17 @@ PREPARE smart_campus_student_section_column_stmt
     FROM @smart_campus_student_section_column_sql;
 EXECUTE smart_campus_student_section_column_stmt;
 DEALLOCATE PREPARE smart_campus_student_section_column_stmt;
+
+CREATE TABLE IF NOT EXISTS course_faculty_assignments (
+    course_id VARCHAR(100) NOT NULL,
+    faculty_id VARCHAR(100) NOT NULL,
+    assigned_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (course_id, faculty_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS course_student_enrollments (
+    course_id VARCHAR(100) NOT NULL,
+    student_usn VARCHAR(100) NOT NULL,
+    enrolled_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (course_id, student_usn)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
